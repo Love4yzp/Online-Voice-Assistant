@@ -1,0 +1,32 @@
+[Unit]
+Description=Reachy Mini Music Rhythm Controller (offline FFT + idle face tracking)
+After=network.target sound.target reachy-mini-daemon.service
+Wants=reachy-mini-daemon.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=__SERVICE_USER__
+WorkingDirectory=__INSTALL_DIR__
+StandardOutput=append:__LOG_DIR__/music.log
+StandardError=append:__LOG_DIR__/music.log
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=DEMO_DAEMON_URL=__DEMO_DAEMON_URL__
+Environment=MUSIC_INPUT_MODE=line_in
+Environment=MUSIC_FPS=25
+Environment=MUSIC_IDLE_TIMEOUT_S=5
+Environment=MUSIC_MOVE_COOLDOWN_S=4
+Environment=MUSIC_MAX_PITCH_RAD=0.18
+Environment=MUSIC_MAX_ROLL_RAD=0.20
+Environment=MUSIC_MAX_YAW_RAD=0.22
+Environment=MUSIC_MAX_ANTENNA_RAD=0.45
+Environment=MUSIC_CONTROL_HOST=127.0.0.1
+Environment=MUSIC_CONTROL_PORT=8091
+EnvironmentFile=-/etc/ova.env
+ExecStart=__PYTHON_BIN__ __INSTALL_DIR__/deploy/reachy-music/music_demo.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
