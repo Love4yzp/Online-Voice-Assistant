@@ -836,6 +836,8 @@ class MusicController:
                     self.client.disable_tracking()
                     self.tracking_on = False
                     self._face_lost_at = None
+                    self._last_scan = now
+                    self._last_gaze = now
         else:
             if self.cfg.tracking_enabled and (now - self._last_scan) >= self.cfg.scan_interval_s:
                 self._last_scan = now
