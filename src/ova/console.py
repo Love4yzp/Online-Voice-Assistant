@@ -44,8 +44,8 @@ AUDIO_DIR = Path(tempfile.gettempdir()) / "hjw_console"
 AUDIO_DIR.mkdir(exist_ok=True)
 
 from ova.wake import (
-    AlsaBackend, DEFAULTS, ENV_MAP, _to_type, capture_utterance, load_model,
-    mono, score_frame,
+    AlsaBackend, DEFAULTS, ENV_ALIASES, ENV_MAP, _to_type, capture_utterance,
+    load_model, mono, score_frame,
 )
 from ova.asr import LocalAsr
 from ova import llm, tts
@@ -55,6 +55,11 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 LOG = logging.getLogger("console")
 
 CFG = dict(DEFAULTS)
+for _key, _aliases in ENV_ALIASES.items():
+    for _env in _aliases:
+        if os.environ.get(_env):
+            CFG[_key] = _to_type(_key, os.environ[_env])
+            break
 for _key, _env in ENV_MAP.items():
     if _env in os.environ:
         CFG[_key] = _to_type(_key, os.environ[_env])
@@ -861,8 +866,9 @@ def svc_tailer() -> None:
 
 def console_main(argv=None) -> int:
     import os
+    default_port = int(os.getenv("OVA_CONSOLE_PORT") or os.getenv("CONSOLE_PORT") or "8080")
     parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=int(os.getenv("CONSOLE_PORT", "8080")))
+    parser.add_argument("--port", type=int, default=default_port)
     parser.add_argument("--host", default=os.getenv("CONSOLE_HOST", "0.0.0.0"))
     args = parser.parse_args(argv)
     BUS.emit("system", "info", f"调试台启动 {args.host}:{args.port}")

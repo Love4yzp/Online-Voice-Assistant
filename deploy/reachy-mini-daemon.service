@@ -1,0 +1,19 @@
+[Unit]
+Description=Reachy Mini Daemon (wired Linux host, reachy-mini==1.16.0)
+After=network.target sound.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=__SERVICE_USER__
+SupplementaryGroups=dialout video audio
+WorkingDirectory=__INSTALL_DIR__
+StandardOutput=append:__LOG_DIR__/reachy-mini-daemon.log
+StandardError=append:__LOG_DIR__/reachy-mini-daemon.log
+Environment=PYTHONUNBUFFERED=1
+ExecStart=__DAEMON_BIN__ --serialport __DAEMON_SERIALPORT__ --fastapi-host __DAEMON_HOST__ --fastapi-port __DAEMON_PORT__ __DAEMON_EXTRA_ARGS__
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

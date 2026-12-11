@@ -8,9 +8,10 @@ Type=simple
 User=__SERVICE_USER__
 WorkingDirectory=__INSTALL_DIR__
 Environment=PYTHONUNBUFFERED=1
-EnvironmentFile=-/etc/ova.env
 Environment=CONSOLE_HOST=0.0.0.0
-Environment=CONSOLE_PORT=8080
+Environment=CONSOLE_PORT=__OVA_CONSOLE_PORT__
+Environment=OVA_CONSOLE_PORT=__OVA_CONSOLE_PORT__
+EnvironmentFile=-/etc/ova.env
 ExecStart=__INSTALL_DIR__/.venv/bin/python -m ova console
 Restart=on-failure
 RestartSec=3

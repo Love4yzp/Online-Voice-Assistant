@@ -19,6 +19,7 @@ Environment=WAKE_VAD_MODEL_PATH=models/silero_vad.onnx
 Environment=WAKE_VAD_THRESHOLD=0.50
 Environment=WAKE_VAD_MIN_SPEECH_S=0.25
 Environment=WAKE_ASR_MODEL_DIR=models/asr_sense_voice_zh_en_int8
+Environment=WAKE_INJECT_PORT=__WAKE_INJECT_PORT__
 EnvironmentFile=-/etc/ova.env
 ExecStart=__INSTALL_DIR__/.venv/bin/python -m ova wake
 Restart=on-failure

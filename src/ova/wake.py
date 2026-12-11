@@ -164,6 +164,12 @@ ENV_MAP = {
     "dialogue_lang_file": "WAKE_DIALOGUE_LANG_FILE",
 }
 
+# Host-agnostic aliases for wired Linux boxes; WAKE_* takes precedence if both are set.
+ENV_ALIASES = {
+    "input_device": ("OVA_INPUT_DEVICE",),
+    "output_device": ("OVA_OUTPUT_DEVICE",),
+}
+
 
 def _to_type(name: str, value: str):
     if name in ("dialogue", "barge_in", "ack_before_reply", "barge_in_vad",
@@ -191,6 +197,12 @@ def resolve_config(args: argparse.Namespace) -> dict:
     cfg = dict(DEFAULTS)
     if args.config:
         cfg.update(json.loads(args.config.read_text(encoding="utf-8")))
+    for key, aliases in ENV_ALIASES.items():
+        for env in aliases:
+            value = os.getenv(env)
+            if value:
+                cfg[key] = _to_type(key, value)
+                break
     for key, env in ENV_MAP.items():
         if os.getenv(env) is not None:
             cfg[key] = _to_type(key, os.getenv(env))
