@@ -123,6 +123,28 @@ def test_deploy_script_rejects_invalid_role_without_ssh():
     assert res.returncode == 2 and "invalid ROLE" in res.stderr
 
 
+def test_install_wired_daemon_dry_run_pins_v1_16_0_and_renders_unit(tmp_path):
+    script = ROOT / "scripts/install_wired_daemon.sh"
+    out = tmp_path / "systemd"
+    env = {
+        **os.environ,
+        "DRY_RUN": "1",
+        "SYSTEMD_DIR": str(out),
+        "TARGET_USER": "recomputer",
+        "INSTALL_DIR": "/home/recomputer/ova",
+        "DEMO_DAEMON_URL": "http://127.0.0.1:8001",
+        "DAEMON_SERIALPORT": "/dev/reachy-mini",
+    }
+    res = subprocess.run(["sh", str(script)], env=env, capture_output=True, text=True, check=True)
+    assert "reachy-mini==1.16.0" in res.stdout
+    unit = (out / "reachy-mini-daemon.service").read_text(encoding="utf-8")
+    assert "__" not in unit
+    assert "User=recomputer" in unit
+    assert "--serialport /dev/reachy-mini" in unit
+    assert "--fastapi-port 8001" in unit
+    assert "--dataset-update-interval 0" in unit
+
+
 def test_makerfaire_solutions_bilingual_matching_and_keypad_aliases():
     from ova.solutions import load_solution_intros, match_solution_intro
 

@@ -1,5 +1,27 @@
 # 大湾区创客峰会 Reachy Mini 双机部署与操作
 
+## 0. 有线版 Linux 宿主前置：安装 `reachy-mini==1.16.0` Daemon
+
+有线版 Reachy Mini 接外部 Linux 主机（`mcv-r2x` / `mcv-j50`）时，必须运行 **`reachy-mini==1.16.0`**（Python 3.12 + GStreamer），不能沿用旧版 `1.4.1` 容器（`1.4.1` 缺少 `/api/media/tracking/*` 人脸追踪接口，且非 systemd 托管会导致 watchdog 无法拉起）。
+
+1. 如果主机（如 `mcv-r2x`）当前在跑旧版 `reachy-daemon` / `reachy-claw` 容器，先停掉避免抢占串口和 8000 端口：
+```bash
+docker compose -f /opt/reachy/docker-compose.runtime.yml down
+```
+
+2. 在有线宿主上安装隔离 venv 版 `reachy-mini==1.16.0`（不与 OVA `.venv` 争依赖），预缓存情绪动作集并注册 `reachy-mini-daemon.service`：
+```bash
+sudo TARGET_USER=recomputer DAEMON_SERIALPORT=/dev/reachy-mini \
+  DEMO_DAEMON_URL=http://127.0.0.1:8000 \
+  sh scripts/install_wired_daemon.sh
+```
+验收：
+```bash
+curl -s http://127.0.0.1:8000/api/daemon/status
+```
+
+3. **音频设备隔离（关键）**：`v1.16.0` 的人脸追踪依赖 `GstMediaServer`（不要传 `--no-media`），它会占用 Reachy Mini 自带 USB 摄像头与音频管道。请把 Reachy 自带 USB 留给 daemon，对话台与律动台各自插一块独立 USB reSpeaker 或 USB Line-in 声卡，并通过 `arecord -l` / `aplay -l` 确认卡名后再填入 `OVA_INPUT_DEVICE` / `MUSIC_INPUT_DEVICE`，避免与 daemon 抢独占 `plughw:`。
+
 ## 1. 部署（有线版 Linux 主机 / 无线版 CM4）
 
 音乐律动台（全离线，跳过模型下载）：
@@ -46,7 +68,9 @@ curl -s -X POST http://127.0.0.1:8090/inject -d '{"text":"停止"}'
 curl -s -X POST http://127.0.0.1:8090/lang                  # 切换中英文
 ```
 
-本地讲解音频放到 `assets/solutions/makerfaire/` 后统一响度：`python3 tools/remaster_wav.py <wav>`。
+上展前确认已生成 6 个离线讲解音频并统一响度（缺失时断网将无法本地播放）：
+- `assets/solutions/makerfaire/{mcv0_overview,embodied_arm,edge_ai_iot}_{zh,en}.wav`
+- 响度归一化：`python3 tools/remaster_wav.py <wav>`。
 
 ## 4. 防串扰要点
 

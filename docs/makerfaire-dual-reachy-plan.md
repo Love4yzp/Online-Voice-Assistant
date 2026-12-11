@@ -78,9 +78,10 @@
 
 ## 4. 实施阶段与验收标准
 
-- [x] **Phase 1 — 宿主无关化**：补齐 `config/hardware/wired-linux-host.json`，参数化 `deploy_to_robot.sh` / `install_service.sh` 支持任意 Linux 主机与 `ROLE=dialogue|music`。
+- [x] **Phase 1 — 宿主无关化**：补齐 `config/hardware/wired-linux-host.json`、有线宿主 `reachy-mini==1.16.0` daemon 安装脚本与 systemd 模板（`scripts/install_wired_daemon.sh` / `deploy/reachy-mini-daemon.service`），参数化 `deploy_to_robot.sh` / `install_service.sh` 支持任意 Linux 主机与 `ROLE=dialogue|music`。
 - [x] **Phase 2 — 音乐律动模块开发与离线验收**：实现 `deploy/reachy-music/music_demo.py` + 单元测试 + `--wav --dry-run` 离线律动曲线验证（确认频段响应、静音切 tracking 互斥、幅度硬上限）。
 - [x] **Phase 3 — 峰会对话内容包**：准备 `config/solutions.makerfaire.json`、峰会人设配置与展馆示例（见 `config/makerfaire-*.env.example` 与 `docs/makerfaire-dual-reachy-ops.md`），跑通 `pytest` 全量对话路由测试（不依赖硬件/网络）。
-- [ ] **Phase 4 — 真机部署与双机联调**：
-  - 在目标 Linux 主机（`mcv-r2x` / `mcv-j50`）分别部署 `ROLE=music` 与 `ROLE=dialogue`。
+- [ ] **Phase 4 — 离线音频补齐、真机部署与双机联调**：
+  - 提前合成并响度归一化 6 个本地兜底音频（`assets/solutions/makerfaire/{mcv0_overview,embodied_arm,edge_ai_iot}_{zh,en}.wav`）。
+  - 在目标 Linux 主机（`mcv-r2x` / `mcv-j50`）停掉旧版 `1.4.1` 容器，用 `scripts/install_wired_daemon.sh` 安装固定版 `reachy-mini==1.16.0`（Python 3.12 + GStreamer）并验证音频设备隔离，再分别部署 `ROLE=music` 与 `ROLE=dialogue`。
   - 验收：音乐台持续播放 30 分钟无 IK 报错/无卡死，静音切人脸追踪正常；对话台在车载 5G 下 3 轮问答流畅，拔网线后按键/关键词主题讲解仍可本地秒播；断电重启 2 分钟内双机自动就绪。
