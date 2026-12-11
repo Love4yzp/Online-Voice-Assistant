@@ -22,7 +22,12 @@ logging.basicConfig(
 )
 log = logging.getLogger("reachy_demo_watchdog")
 
-DAEMON = os.environ.get("WATCHDOG_DAEMON_URL", "http://localhost:8000").rstrip("/")
+DAEMON = os.environ.get(
+    "WATCHDOG_DAEMON_URL",
+    os.environ.get("DEMO_DAEMON_URL", "http://localhost:8000"),
+).rstrip("/")
+TARGET_SERVICE = os.environ.get("WATCHDOG_TARGET_SERVICE", "reachy-demo")
+DAEMON_SERVICE = os.environ.get("WATCHDOG_DAEMON_SERVICE", "reachy-mini-daemon")
 CHECK_INTERVAL_S = float(os.environ.get("WATCHDOG_CHECK_INTERVAL_S", "15"))
 API_FAILURE_LIMIT = int(os.environ.get("WATCHDOG_API_FAILURE_LIMIT", "3"))
 STUCK_MOVE_S = float(os.environ.get("WATCHDOG_STUCK_MOVE_S", "30"))
@@ -124,10 +129,10 @@ def _log_stale() -> bool:
 
 def _restart_demo(now: float, last_restart: float) -> float:
     if now - last_restart < SERVICE_RESTART_COOLDOWN_S:
-        log.warning("demo restart suppressed by cooldown")
+        log.warning("%s restart suppressed by cooldown", TARGET_SERVICE)
         return last_restart
-    log.warning("restarting reachy-demo")
-    _run_systemctl("restart", "reachy-demo")
+    log.warning("restarting %s", TARGET_SERVICE)
+    _run_systemctl("restart", TARGET_SERVICE)
     return now
 
 
@@ -135,16 +140,21 @@ def _restart_daemon_and_demo(now: float, last_daemon_restart: float) -> float:
     if now - last_daemon_restart < DAEMON_RESTART_COOLDOWN_S:
         log.warning("daemon restart suppressed by cooldown")
         return last_daemon_restart
-    log.warning("restarting reachy-mini-daemon and reachy-demo")
-    _run_systemctl("restart", "reachy-mini-daemon")
-    time.sleep(8.0)
-    _run_systemctl("restart", "reachy-demo")
+    if DAEMON_SERVICE and DAEMON_SERVICE.lower() != "none":
+        log.warning("restarting %s and %s", DAEMON_SERVICE, TARGET_SERVICE)
+        _run_systemctl("restart", DAEMON_SERVICE)
+        time.sleep(8.0)
+    else:
+        log.warning("restarting %s (external daemon)", TARGET_SERVICE)
+    _run_systemctl("restart", TARGET_SERVICE)
     return now
 
 
 def main() -> None:
     log.info(
-        "watchdog started: interval=%.0fs stuck_move=%.0fs log_stale=%.0fs",
+        "watchdog started: target=%s daemon=%s interval=%.0fs stuck_move=%.0fs log_stale=%.0fs",
+        TARGET_SERVICE,
+        DAEMON,
         CHECK_INTERVAL_S,
         STUCK_MOVE_S,
         LOG_STALE_S,
@@ -157,14 +167,14 @@ def main() -> None:
     while True:
         now = time.time()
 
-        if not _service_active("reachy-mini-daemon"):
-            log.warning("reachy-mini-daemon is not active")
+        if DAEMON_SERVICE and DAEMON_SERVICE.lower() != "none" and not _service_active(DAEMON_SERVICE):
+            log.warning("%s is not active", DAEMON_SERVICE)
             last_daemon_restart = _restart_daemon_and_demo(now, last_daemon_restart)
             time.sleep(CHECK_INTERVAL_S)
             continue
 
-        if not _service_active("reachy-demo"):
-            log.warning("reachy-demo is not active")
+        if not _service_active(TARGET_SERVICE):
+            log.warning("%s is not active", TARGET_SERVICE)
             last_demo_restart = _restart_demo(now, last_demo_restart)
 
         if not _api_ready():
