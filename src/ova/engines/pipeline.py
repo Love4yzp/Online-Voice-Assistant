@@ -72,7 +72,7 @@ def ensure_reply_language(reply: str, lang: str | None,
     return (message.get("content") or "").strip() or reply
 
 
-def ask_with_weather(text: str, lang: str | None = None) -> str:
+def ask_with_weather(text: str, lang: str | None = None, scenario: str | None = None) -> str:
     """Qwen with a weather tool: answer plain, or fetch live weather and
     compose a short spoken summary from the fetched facts.
 
@@ -82,7 +82,7 @@ def ask_with_weather(text: str, lang: str | None = None) -> str:
     summary keeps the requested language too.
     """
     messages = [
-        {"role": "system", "content": system_prompt(lang)},
+        {"role": "system", "content": system_prompt(lang, scenario=scenario)},
         {"role": "user", "content": text},
     ]
     first = chat_once(messages, tools=[WEATHER_TOOL])
@@ -147,8 +147,12 @@ class PipelineEngine:
         t0 = time.monotonic()
         # 对话语言由编排层透传（cfg["reply_lang"]，展厅旋钮长按切换）
         reply_lang = cfg.get("reply_lang")
+        scenario = cfg.get("scenario")
         try:
-            reply_text = clip(ask_with_weather(text, reply_lang))
+            reply_text = clip(
+                ask_with_weather(text, reply_lang, scenario=scenario)
+                if scenario is not None else ask_with_weather(text, reply_lang)
+            )
         except CloudError as exc:
             raise EngineError(f"chat failed: {exc}") from exc
         LOG.info("QWEN_REPLY lang=%s text=%s", reply_lang or "-", reply_text[:80])

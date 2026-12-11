@@ -22,6 +22,7 @@ OVA_CONSOLE_PORT="${OVA_CONSOLE_PORT:-8080}"
 WAKE_INJECT_PORT="${WAKE_INJECT_PORT:-8090}"
 OVA_INPUT_DEVICE="${OVA_INPUT_DEVICE:-}"
 OVA_OUTPUT_DEVICE="${OVA_OUTPUT_DEVICE:-}"
+OVA_SCENARIO="${OVA_SCENARIO:-}"
 OVA_SOLUTIONS_CONFIG="${OVA_SOLUTIONS_CONFIG:-}"
 WAKE_THRESHOLD="${WAKE_THRESHOLD:-}"
 WAKE_HITS="${WAKE_HITS:-4}"
@@ -60,8 +61,15 @@ if [ "$ROLE" = "dialogue" ] && [ -z "$WAKE_THRESHOLD" ]; then
   echo "WAKE_THRESHOLD 未显式传入，沿用设备现值：$WAKE_THRESHOLD"
 fi
 
+if [ "$ROLE" = "dialogue" ] && [ -z "$OVA_SCENARIO" ]; then
+  EXISTING_SCENARIO=$($SSH 'sudo grep -E "^OVA_SCENARIO=" /etc/ova.env 2>/dev/null | cut -d= -f2' || true)
+  if [ -z "$EXISTING_SCENARIO" ] && [ "$TARGET_HOST" = "reachy-mini.local" ] && [ "$TARGET_USER" = "pollen" ]; then
+    echo "提示：未设置 OVA_SCENARIO，将默认使用 generic（不加载 10 楼展厅人设与预录 WAV）；若这是 10 楼展厅机请传 OVA_SCENARIO=showroom-10f" >&2
+  fi
+fi
+
 echo "=== 0) 体检 ==="
-$SSH "sudo grep -E '^(OVA_ROLE|DEMO_DAEMON_URL|OVA_CONSOLE_PORT|OVA_INPUT_DEVICE|MUSIC_|WAKE_(ENGINE|THRESHOLD|HITS|VAD_THRESHOLD|INJECT_PORT))=' /etc/ova.env 2>/dev/null || true
+$SSH "sudo grep -E '^(OVA_ROLE|OVA_SCENARIO|DEMO_DAEMON_URL|OVA_CONSOLE_PORT|OVA_INPUT_DEVICE|MUSIC_|WAKE_(ENGINE|THRESHOLD|HITS|VAD_THRESHOLD|INJECT_PORT))=' /etc/ova.env 2>/dev/null || true
   for s in $MAIN_SVC $EXTRA_SVCS; do printf '%s: %s | ' \"\$s\" \"\$(systemctl is-active \"\$s\" 2>/dev/null || true)\"; done; echo"
 
 if [ "$DEPLOY_CODE" = "1" ]; then
@@ -109,6 +117,8 @@ WAKE_ASR_MODEL_DIR=$WAKE_ASR_MODEL_DIR"
 ZHIPUAI_API_KEY=$ZHIPUAI_API_KEY"
   [ -n "$OVA_OUTPUT_DEVICE" ] && ENV_LINES="$ENV_LINES
 OVA_OUTPUT_DEVICE=$OVA_OUTPUT_DEVICE"
+  [ -n "$OVA_SCENARIO" ] && ENV_LINES="$ENV_LINES
+OVA_SCENARIO=$OVA_SCENARIO"
   [ -n "$OVA_SOLUTIONS_CONFIG" ] && ENV_LINES="$ENV_LINES
 OVA_SOLUTIONS_CONFIG=$OVA_SOLUTIONS_CONFIG"
 else

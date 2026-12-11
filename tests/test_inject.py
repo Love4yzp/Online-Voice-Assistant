@@ -58,6 +58,30 @@ if "openwakeword" not in sys.modules:
 
 from ova import dialogue as dlg                                   # noqa: E402
 from ova import inject as inj                                     # noqa: E402
+
+
+@contextlib.contextmanager
+def _showroom_scenario():
+    old = os.environ.get("OVA_SCENARIO")
+    os.environ["OVA_SCENARIO"] = "showroom-10f"
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop("OVA_SCENARIO", None)
+        else:
+            os.environ["OVA_SCENARIO"] = old
+
+
+try:
+    import pytest as _pytest
+
+    @_pytest.fixture(autouse=True)
+    def _use_showroom_scenario():
+        with _showroom_scenario():
+            yield
+except ImportError:
+    pass
 from ova import lang as ova_lang                                  # noqa: E402
 from ova import wake                                              # noqa: E402
 from ova.dialogue import (                                        # noqa: E402
@@ -809,7 +833,8 @@ def _main() -> int:
     failed = 0
     for test in tests:
         try:
-            test()
+            with _showroom_scenario():
+                test()
         except Exception:  # noqa: BLE001 - report and keep going
             failed += 1
             print(f"FAIL: {test.__name__}")
