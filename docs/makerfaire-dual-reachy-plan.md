@@ -59,16 +59,15 @@
   - 新增 `deploy/reachy-music/music_demo.py` 与 `deploy/reachy-music/reachy-music.service`。
   - 支持 `--wav <file.wav> --dry-run` 离线回放本地音乐文件并打印实时姿态输出，方便无真机时在 Mac 本机调参验证。
 
-### W3. Reachy Mini #2：峰会对话台内容与声学定制
-沿用现有 `ova-wake` + `ova-console` + `reachy-demo`（Motion v2），重点做三处展会硬化：
+### W3. Reachy Mini #2：场景包解耦与峰会对话台定制
+将 10 楼方案展厅的硬编码人设和预录 `.wav`（`solutions.json`）从通用核心抽离为场景包 `config/scenarios/<name>/scenario.json`（通过 `OVA_SCENARIO` 选择，默认 `generic` 无预录 `.wav`）：
 
-- **主题讲解本地兜底（抗断网）**：
-  - 新增峰会版讲解配置（如 `config/solutions.makerfaire.json`），覆盖大湾区创客峰会 / 基地车 0 号核心展项（基地车 0 号简介、具身智能机械臂、边缘 AI/IoT 套件），配套用现有 `tools/remaster_wav.py` 统一响度生成本地 `.wav`，断网或云端抖动时依然本地秒播。
-- **峰会向导人设（短回答、低延迟）**：
-  - 调整 LLM system prompt 为「柴火基地车 0 号展位向导」，限制单轮回复 ≤ 60 字、口语化，压低 TTS 首包与播报耗时。
-- **展馆嘈杂环境防误触与按键补位**：
-  - 展馆模式推荐参数：`WAKE_THRESHOLD=0.50`、`WAKE_HITS=4`、`WAKE_VAD_THRESHOLD=0.60–0.65`、`WAKE_ACK_BEFORE_REPLY=0`。
-  - 利用现有 `POST :8090/inject` 与 `POST :8090/wake`，在网页调试台或外接 USB 小键盘上提供一键「讲解主题 1/2/3」「立即开始听话」「停止」「切换中英文」，防止展馆过吵喊不醒唤醒词。
+- **三套场景包**：
+  - `generic`（默认）：中性通用桌面语音助手，不挂载任何预录 `.wav`。
+  - `makerfaire-mcv0`：大湾区创客峰会 / 基地车 0 号向导人设（单轮 ≤ 60 字、口语化、双语）+ 展馆声学默认参数（`threshold=0.50`、`hits=4`、`vad_threshold=0.62`、`barge_in_vad=false`、`ack_before_reply=false`），**不依赖预录 `.wav`**，所有对话和按键注入直走 LLM + 流式 TTS。
+  - `showroom-10f`：保留 10 楼方案展厅原有三主题人设与 `solutions.json` + `assets/solutions/*.wav` 绑定，零回归。
+- **展馆按键补位**：
+  - 利用现有 `POST :8090/inject` 与 `POST :8090/wake`，在网页调试台或外接 USB 小键盘上提供一键触发话题、「立即开始听话」「停止」「切换中英文」，防止展馆过吵喊不醒唤醒词。
 
 ### W4. 双机同场声学防串扰规范
 - 音乐台与对话台物理间距尽量 ≥ 1.5m，音乐台外放背向对话台；优先采用音乐台 Line-in 直采。
@@ -80,8 +79,7 @@
 
 - [x] **Phase 1 — 宿主无关化**：补齐 `config/hardware/wired-linux-host.json`、有线宿主 `reachy-mini==1.16.0` daemon 安装脚本与 systemd 模板（`scripts/install_wired_daemon.sh` / `deploy/reachy-mini-daemon.service`），参数化 `deploy_to_robot.sh` / `install_service.sh` 支持任意 Linux 主机与 `ROLE=dialogue|music`。
 - [x] **Phase 2 — 音乐律动模块开发与离线验收**：实现 `deploy/reachy-music/music_demo.py` + 单元测试 + `--wav --dry-run` 离线律动曲线验证（确认频段响应、静音切 tracking 互斥、幅度硬上限）。
-- [x] **Phase 3 — 峰会对话内容包**：准备 `config/solutions.makerfaire.json`、峰会人设配置与展馆示例（见 `config/makerfaire-*.env.example` 与 `docs/makerfaire-dual-reachy-ops.md`），跑通 `pytest` 全量对话路由测试（不依赖硬件/网络）。
-- [ ] **Phase 4 — 离线音频补齐、真机部署与双机联调**：
-  - 提前合成并响度归一化 6 个本地兜底音频（`assets/solutions/makerfaire/{mcv0_overview,embodied_arm,edge_ai_iot}_{zh,en}.wav`）。
-  - 在目标 Linux 主机（`mcv-r2x` / `mcv-j50`）停掉旧版 `1.4.1` 容器，用 `scripts/install_wired_daemon.sh` 安装固定版 `reachy-mini==1.16.0`（Python 3.12 + GStreamer）并验证音频设备隔离，再分别部署 `ROLE=music` 与 `ROLE=dialogue`。
-  - 验收：音乐台持续播放 30 分钟无 IK 报错/无卡死，静音切人脸追踪正常；对话台在车载 5G 下 3 轮问答流畅，拔网线后按键/关键词主题讲解仍可本地秒播；断电重启 2 分钟内双机自动就绪。
+- [x] **Phase 3 — 场景包解耦与峰会配置**：拆分 `config/scenarios/{generic,makerfaire-mcv0,showroom-10f}/scenario.json`，核心默认切至无预录 WAV 的 `generic`，峰会对话台通过 `OVA_SCENARIO=makerfaire-mcv0` 启用，全量离线 pytest 通过。
+- [ ] **Phase 4 — 真机部署与双机联调**：
+  - 在目标 Linux 主机（`mcv-r2x` / `mcv-j50`）停掉旧版 `1.4.1` 容器，用 `scripts/install_wired_daemon.sh` 安装固定版 `reachy-mini==1.16.0`（Python 3.12 + GStreamer）并验证音频设备隔离，再分别部署 `ROLE=music` 与 `ROLE=dialogue OVA_SCENARIO=makerfaire-mcv0`。
+  - 验收：音乐台持续播放 30 分钟无 IK 报错/无卡死，静音切人脸追踪正常；对话台在车载 5G 下 3 轮问答流畅，按键注入正常响应；断电重启 2 分钟内双机自动就绪。

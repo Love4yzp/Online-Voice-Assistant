@@ -53,6 +53,7 @@ ROOT = Path(__file__).resolve().parent
 LOG = logging.getLogger("hey-jarvis")
 
 from ova.config import svc_event  # noqa: E402  (re-exported for older imports)
+from ova.scenario import DEFAULT_SCENARIO, scenario_defaults  # noqa: E402
 
 # Model files that are feature extractors, not wake-word classifiers.
 FEATURE_MODELS = {"melspectrogram.onnx", "embedding_model.onnx", "silero_vad.onnx"}
@@ -114,6 +115,7 @@ DEFAULTS = {
     # 见 docs/dialogue-language-switch-2026-09-15.md
     "dialogue_lang": "zh",
     "dialogue_lang_file": "/tmp/ova_lang.state",
+    "scenario": DEFAULT_SCENARIO,
 }
 
 ENV_MAP = {
@@ -162,6 +164,7 @@ ENV_MAP = {
     "inject_port": "WAKE_INJECT_PORT",
     "dialogue_lang": "WAKE_DIALOGUE_LANG",
     "dialogue_lang_file": "WAKE_DIALOGUE_LANG_FILE",
+    "scenario": "OVA_SCENARIO",
 }
 
 # Host-agnostic aliases for wired Linux boxes; WAKE_* takes precedence if both are set.
@@ -193,10 +196,18 @@ def _to_type(name: str, value: str):
 
 
 def resolve_config(args: argparse.Namespace) -> dict:
-    """Merge built-in defaults < JSON config file < environment < CLI."""
+    """Merge built-in defaults < hardware JSON < scenario defaults < env < CLI."""
     cfg = dict(DEFAULTS)
     if args.config:
         cfg.update(json.loads(args.config.read_text(encoding="utf-8")))
+    scenario_name = (
+        getattr(args, "scenario", None)
+        or os.getenv("OVA_SCENARIO")
+        or cfg.get("scenario")
+        or DEFAULT_SCENARIO
+    )
+    cfg["scenario"] = scenario_name
+    cfg.update(scenario_defaults(scenario_name))
     for key, aliases in ENV_ALIASES.items():
         for env in aliases:
             value = os.getenv(env)

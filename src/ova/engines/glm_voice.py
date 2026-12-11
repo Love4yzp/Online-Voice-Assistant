@@ -32,6 +32,7 @@ from ova.api import CloudError
 from ova.audio import device_wav_bytes, mono16k_wav_bytes, normalize_loudness
 from ova.config import svc_event
 from ova.engines.base import EngineError, Reply
+from ova.scenario import scenario_glm_persona
 
 LOG = logging.getLogger("dialogue.e2e")
 
@@ -46,7 +47,7 @@ DEFAULT_TIMEOUT_S = 10.0          # measure: p50 1.4 s; a 7 s stall was seen onc
 PRICE_CNY_PER_MTOKENS = 80.0      # 智谱 GLM-4-Voice 原价（元/百万 tokens）
 
 DEFAULT_PERSONA = (
-    "你是展厅导览机器人。回答必须极简：只说一句话，不超过10个字。"
+    "你是桌面语音交互机器人。回答必须极简：只说一句话，不超过10个字。"
     "禁止重复用户的话，禁止罗列，禁止列表/表情/markdown。语言跟随用户。"
 )
 # Measured 2026-09-10 (docs/glm-voice-poc-2026-09-10.md):
@@ -69,8 +70,12 @@ class GlmVoiceEngine:
                        or os.getenv("GLM_VOICE_URL", DEFAULT_URL))
         self.model = str(cfg.get("glm_voice_model")
                          or os.getenv("GLM_VOICE_MODEL", DEFAULT_MODEL))
-        self.persona = str(cfg.get("glm_voice_persona")
-                           or os.getenv("GLM_VOICE_PERSONA", DEFAULT_PERSONA))
+        self.persona = str(
+            cfg.get("glm_voice_persona")
+            or os.getenv("GLM_VOICE_PERSONA")
+            or scenario_glm_persona(cfg.get("scenario"))
+            or DEFAULT_PERSONA
+        )
         self.api_key_env = str(cfg.get("glm_voice_api_key_env")
                                or os.getenv("GLM_VOICE_API_KEY_ENV", DEFAULT_API_KEY_ENV))
         self.timeout_s = float(cfg.get("glm_voice_timeout_s")

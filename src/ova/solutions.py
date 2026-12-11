@@ -1,8 +1,8 @@
-"""Fixed showroom exhibit introductions.
+"""Optional fixed exhibit introductions backed by local WAV files.
 
-The robot should read approved exhibit copy verbatim instead of asking the LLM
-to improvise. This module maps recognized voice commands such as "介绍智慧零售"
-or "introduce smart retail" to a pre-generated local WAV file.
+Enabled only when the active scenario pack (``OVA_SCENARIO``) declares
+``solutions_config`` or when ``OVA_SOLUTIONS_CONFIG`` is explicitly set.
+Non-showroom scenarios default to disabled so all turns flow to the LLM.
 """
 
 from __future__ import annotations
@@ -14,8 +14,8 @@ from pathlib import Path
 import re
 import string
 
+from ova.scenario import project_root, scenario_solutions_config
 
-DEFAULT_CONFIG = "config/solutions.json"
 CN_DIGITS = {"一": "1", "二": "2", "三": "3", "四": "4", "五": "5"}
 
 
@@ -26,10 +26,6 @@ class SolutionIntro:
     language: str
     text: str
     audio_path: Path
-
-
-def _project_root() -> Path:
-    return Path(os.getenv("OVA_HOME", Path.cwd()))
 
 
 def _resolve_path(value: str | os.PathLike, base: Path) -> Path:
@@ -74,13 +70,16 @@ def _aliases(item: dict, lang: str) -> list[str]:
     return [str(value) for value in values if str(value).strip()]
 
 
+def _resolve_config_path(config_path: str | os.PathLike | None = None) -> Path | None:
+    if config_path is not None:
+        return _resolve_path(config_path, project_root())
+    return scenario_solutions_config()
+
+
 def load_solution_intros(config_path: str | os.PathLike | None = None) -> list[SolutionIntro]:
-    root = _project_root()
-    cfg_path = _resolve_path(
-        config_path or os.getenv("OVA_SOLUTIONS_CONFIG", DEFAULT_CONFIG),
-        root,
-    )
-    if not cfg_path.is_file():
+    root = project_root()
+    cfg_path = _resolve_config_path(config_path)
+    if cfg_path is None or not cfg_path.is_file():
         return []
     data = json.loads(cfg_path.read_text(encoding="utf-8"))
     intros: list[SolutionIntro] = []
@@ -103,16 +102,14 @@ def match_solution_intro(
     query = _normalise(command)
     if not query:
         return None
-    cfg_path = _resolve_path(
-        config_path or os.getenv("OVA_SOLUTIONS_CONFIG", DEFAULT_CONFIG),
-        _project_root(),
-    )
-    if not cfg_path.is_file():
+    cfg_path = _resolve_config_path(config_path)
+    if cfg_path is None or not cfg_path.is_file():
         return None
     data = json.loads(cfg_path.read_text(encoding="utf-8"))
+    root = project_root()
     for item in data.get("solutions", []):
         for lang in ("zh", "en"):
             for alias in _aliases(item, lang):
                 if _normalise(str(alias)) in query:
-                    return _variant(item, lang, _project_root())
+                    return _variant(item, lang, root)
     return None

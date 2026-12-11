@@ -113,10 +113,27 @@ def test_pipeline_stop_command_goes_idle_without_engine_call():
     assert engine.calls == []
 
 
+import contextlib
+
+
+@contextlib.contextmanager
+def _showroom_scenario():
+    old = os.environ.get("OVA_SCENARIO")
+    os.environ["OVA_SCENARIO"] = "showroom-10f"
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop("OVA_SCENARIO", None)
+        else:
+            os.environ["OVA_SCENARIO"] = old
+
+
 def test_pipeline_routes_showroom_intro_to_local_wav():
     backend, engine = FakeBackend(), FakeEngine(needs_transcript=True)
-    state = _playback_from_text(backend, ASSETS, asr=None, cfg={}, text="介绍智慧空间",
-                                samples=np.zeros(1600, dtype=np.int16), engine=engine)
+    with _showroom_scenario():
+        state = _playback_from_text(backend, ASSETS, asr=None, cfg={}, text="介绍智慧空间",
+                                    samples=np.zeros(1600, dtype=np.int16), engine=engine)
     assert state is not None
     assert state.name == "智慧空间讲解"
     assert state.path.is_file()
@@ -126,20 +143,22 @@ def test_pipeline_routes_showroom_intro_to_local_wav():
 
 def test_pipeline_english_intro_routes_to_english_wav():
     backend, engine = FakeBackend(), FakeEngine(needs_transcript=True)
-    state = _playback_from_text(backend, ASSETS, asr=None, cfg={},
-                                text="introduce Smart Retail",
-                                samples=np.zeros(1600, dtype=np.int16), engine=engine)
+    with _showroom_scenario():
+        state = _playback_from_text(backend, ASSETS, asr=None, cfg={},
+                                    text="introduce Smart Retail",
+                                    samples=np.zeros(1600, dtype=np.int16), engine=engine)
     assert state is not None
     assert state.path.name == "smart_retail_en.wav"
 
 
 def test_continue_command_resumes_previous_playback():
     backend, engine = FakeBackend(), FakeEngine(needs_transcript=True)
-    previous = _playback_from_text(backend, ASSETS, asr=None, cfg={}, text="介绍智慧空间",
-                                   samples=np.zeros(1600, dtype=np.int16), engine=engine)
-    resumed = _playback_from_text(backend, ASSETS, asr=None, cfg={}, text="继续",
-                                  samples=np.zeros(1600, dtype=np.int16),
-                                  previous=previous, engine=engine)
+    with _showroom_scenario():
+        previous = _playback_from_text(backend, ASSETS, asr=None, cfg={}, text="介绍智慧空间",
+                                       samples=np.zeros(1600, dtype=np.int16), engine=engine)
+        resumed = _playback_from_text(backend, ASSETS, asr=None, cfg={}, text="继续",
+                                      samples=np.zeros(1600, dtype=np.int16),
+                                      previous=previous, engine=engine)
     assert resumed is previous
     assert engine.calls == []
 

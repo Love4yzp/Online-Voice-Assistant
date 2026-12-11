@@ -145,57 +145,61 @@ def test_install_wired_daemon_dry_run_pins_v1_16_0_and_renders_unit(tmp_path):
     assert "--dataset-update-interval 0" in unit
 
 
-def test_makerfaire_solutions_bilingual_matching_and_keypad_aliases():
+def test_scenario_packs_decouple_generic_makerfaire_and_showroom(monkeypatch):
+    from ova import wake as ova_wake
+    from ova.dialogue import _playback_from_text
+    from ova.engines.base import Reply
+    from ova.engines.glm_voice import GlmVoiceEngine
+    from ova.llm import system_prompt
     from ova.solutions import load_solution_intros, match_solution_intro
 
-    cfg = ROOT / "config/solutions.makerfaire.json"
-    intros = load_solution_intros(cfg)
-    assert len(intros) == 6 and len({str(i.audio_path) for i in intros}) == 6
-    for q, exp_id, exp_lang in (
-        ("介绍一下基地车0号", "mcv0_overview", "zh"), ("主题1", "mcv0_overview", "zh"), ("introduce mobile command vehicle", "mcv0_overview", "en"),
-        ("讲讲具身智能机械臂", "embodied_arm", "zh"), ("主题2", "embodied_arm", "zh"), ("tell me about the robotic arm", "embodied_arm", "en"),
-        ("介绍一下边缘AI套件", "edge_ai_iot", "zh"), ("主题3", "edge_ai_iot", "zh"), ("edge ai showcase", "edge_ai_iot", "en"),
-    ):
-        m = match_solution_intro(q, config_path=cfg)
-        assert m is not None and (m.id, m.language) == (exp_id, exp_lang)
+    for k in ("OVA_SCENARIO", "OVA_SOLUTIONS_CONFIG", "QWEN_SYSTEM_PROMPT", "QWEN_SYSTEM_PROMPT_EN", "GLM_VOICE_PERSONA"):
+        monkeypatch.delenv(k, raising=False)
 
+    # 1. Default (generic): neutral persona, zero showroom WAVs, showroom words reach LLM
+    assert load_solution_intros() == []
+    assert match_solution_intro("介绍智慧空间") is None
+    assert "10 楼" not in system_prompt("zh") and "10th floor" not in system_prompt("en")
+    assert "展厅" not in GlmVoiceEngine({}).persona
 
-def test_makerfaire_offline_intro_routes_without_calling_cloud_engine(tmp_path, monkeypatch):
-    from ova.dialogue import _playback_from_text
-
-    src = ROOT / "config/solutions.makerfaire.json"
-    data = json.loads(src.read_text(encoding="utf-8"))
-    (tmp_path / "config").mkdir()
-    (tmp_path / "config/solutions.makerfaire.json").write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
-    for item in data["solutions"]:
-        for key in ("audio_zh", "audio_en"):
-            p = tmp_path / item[key]
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(b"RIFFstub")
-
-    monkeypatch.setenv("OVA_HOME", str(tmp_path))
-    monkeypatch.setenv("OVA_SOLUTIONS_CONFIG", "config/solutions.makerfaire.json")
-
-    calls = 0
-    class OfflineCloud:
-        name, needs_transcript = "offline-cloud", True
-        def respond(self, *a):
-            nonlocal calls
-            calls += 1
-            raise RuntimeError("network down")
+    calls: list[str] = []
+    class FakeLlm:
+        name, needs_transcript = "fake-llm", True
+        def respond(self, _samples, text, _cfg):
+            calls.append(text)
+            return Reply(audio_path=ROOT / "tests/asr_zh_smart_retail.wav", text="ok")
 
     backend = type("B", (), {"play_file": lambda self, *a, **k: None})()
-    for q, wav in (("介绍基地车0号", "mcv0_overview_zh.wav"), ("介绍具身智能机械臂", "embodied_arm_zh.wav"), ("edge ai showcase", "edge_ai_iot_en.wav")):
-        route: dict = {}
-        state = _playback_from_text(backend, ROOT / "assets", asr=None, cfg={}, text=q, samples=np.zeros(1600, dtype=np.int16), engine=OfflineCloud(), route=route)
-        assert state is not None and state.path.name == wav and route.get("routed") == "solution_intro"
-    assert calls == 0
+    route: dict = {}
+    state = _playback_from_text(backend, ROOT / "assets", asr=None, cfg={}, text="介绍智慧空间",
+                                samples=np.zeros(1600, dtype=np.int16), engine=FakeLlm(), route=route)
+    assert state is not None and route.get("routed") == "chat" and calls == ["介绍智慧空间"]
+
+    # 2. makerfaire-mcv0: MCV-0 persona + noisy-venue defaults, zero pre-recorded WAVs
+    monkeypatch.setenv("OVA_SCENARIO", "makerfaire-mcv0")
+    assert load_solution_intros() == []
+    assert "基地车0号" in system_prompt("zh") and "MCV-0" in system_prompt("en")
+    assert "基地车0号" in GlmVoiceEngine({}).persona
+    cfg = ova_wake.resolve_config(argparse.Namespace(config=ROOT / "config/hardware/wired-linux-host.json"))
+    assert (cfg["threshold"], cfg["hits"], cfg["vad_threshold"], cfg["ack_before_reply"], cfg["barge_in_vad"]) == (0.50, 4, 0.62, False, False)
+    route2: dict = {}
+    _playback_from_text(backend, ROOT / "assets", asr=None, cfg=cfg, text="介绍基地车0号",
+                        samples=np.zeros(1600, dtype=np.int16), engine=FakeLlm(), route=route2)
+    assert route2.get("routed") == "chat" and calls[-1] == "介绍基地车0号"
+
+    # 3. showroom-10f: loads 6 showroom WAV intros; OVA_SOLUTIONS_CONFIG=off overrides it
+    monkeypatch.setenv("OVA_SCENARIO", "showroom-10f")
+    assert len(load_solution_intros()) == 6
+    assert "10 楼" in system_prompt("zh") and "10th floor" in system_prompt("en")
+    assert match_solution_intro("介绍智慧空间") is not None
+    monkeypatch.setenv("OVA_SOLUTIONS_CONFIG", "off")
+    assert load_solution_intros() == [] and match_solution_intro("介绍智慧空间") is None
 
 
-def test_makerfaire_env_examples_enforce_noisy_venue_and_music_defaults():
+def test_makerfaire_env_examples_enforce_scenario_and_music_defaults():
     dlg = _parse_env(ROOT / "config/makerfaire-dialogue.env.example")
-    assert (dlg["OVA_ROLE"], dlg["WAKE_THRESHOLD"], dlg["WAKE_HITS"], dlg["WAKE_VAD_THRESHOLD"], dlg["WAKE_ACK_BEFORE_REPLY"]) == ("dialogue", "0.50", "4", "0.62", "0")
-    assert dlg["OVA_SOLUTIONS_CONFIG"] == "config/solutions.makerfaire.json" and "60字" in dlg["QWEN_SYSTEM_PROMPT"] and "MCV-0" in dlg["QWEN_SYSTEM_PROMPT_EN"]
+    assert (dlg["OVA_ROLE"], dlg["OVA_SCENARIO"], dlg["WAKE_ENGINE"]) == ("dialogue", "makerfaire-mcv0", "pipeline")
+    assert "OVA_SOLUTIONS_CONFIG" not in dlg
 
     mus = _parse_env(ROOT / "config/makerfaire-music.env.example")
     assert mus["OVA_ROLE"] == "music" and mus["MUSIC_INPUT_MODE"] == "line_in"
