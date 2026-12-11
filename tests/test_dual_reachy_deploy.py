@@ -196,6 +196,68 @@ def test_scenario_packs_decouple_generic_makerfaire_and_showroom(monkeypatch):
     assert load_solution_intros() == [] and match_solution_intro("介绍智慧空间") is None
 
 
+def test_scenario_overrides_custom_path_fallback_and_pipeline_passthrough(tmp_path, monkeypatch):
+    from ova import wake as ova_wake
+    from ova.engines import pipeline as pipe
+    from ova.engines.glm_voice import GlmVoiceEngine
+    from ova.llm import DEFAULT_EN_SYSTEM_PROMPT, DEFAULT_SYSTEM_PROMPT, system_prompt
+    from ova.solutions import load_solution_intros
+
+    for k in (
+        "OVA_SCENARIO", "OVA_SOLUTIONS_CONFIG",
+        "QWEN_SYSTEM_PROMPT", "QWEN_SYSTEM_PROMPT_EN", "GLM_VOICE_PERSONA",
+        "WAKE_THRESHOLD",
+    ):
+        monkeypatch.delenv(k, raising=False)
+
+    # 1. Explicit env prompt overrides beat scenario pack prompts
+    monkeypatch.setenv("OVA_SCENARIO", "makerfaire-mcv0")
+    monkeypatch.setenv("QWEN_SYSTEM_PROMPT", "自定义中文人设")
+    monkeypatch.setenv("QWEN_SYSTEM_PROMPT_EN", "Custom English persona")
+    monkeypatch.setenv("GLM_VOICE_PERSONA", "自定义端到端人设")
+    assert system_prompt("zh") == "自定义中文人设"
+    assert system_prompt("en") == "Custom English persona"
+    assert GlmVoiceEngine({}).persona == "自定义端到端人设"
+
+    # 2. Explicit env and CLI threshold beat scenario defaults (makerfaire-mcv0 = 0.50)
+    monkeypatch.setenv("WAKE_THRESHOLD", "0.42")
+    hw = ROOT / "config/hardware/wired-linux-host.json"
+    assert ova_wake.resolve_config(argparse.Namespace(config=hw))["threshold"] == 0.42
+    assert ova_wake.resolve_config(argparse.Namespace(config=hw, threshold=0.33))["threshold"] == 0.33
+
+    # 3. Custom scenario JSON path works; missing scenario fails safe to neutral defaults
+    for k in ("QWEN_SYSTEM_PROMPT", "QWEN_SYSTEM_PROMPT_EN", "GLM_VOICE_PERSONA", "WAKE_THRESHOLD"):
+        monkeypatch.delenv(k, raising=False)
+    custom = tmp_path / "custom.json"
+    custom.write_text(json.dumps({
+        "id": "custom",
+        "solutions_config": None,
+        "system_prompt_zh": "定制场景中文提示",
+        "system_prompt_en": "Custom scenario EN prompt",
+        "defaults": {"threshold": 0.47},
+    }), encoding="utf-8")
+    monkeypatch.setenv("OVA_SCENARIO", str(custom))
+    assert system_prompt("zh") == "定制场景中文提示"
+    assert system_prompt("en") == "Custom scenario EN prompt"
+    assert ova_wake.resolve_config(argparse.Namespace(config=hw))["threshold"] == 0.47
+
+    monkeypatch.setenv("OVA_SCENARIO", "does-not-exist-scenario")
+    assert load_solution_intros() == []
+    assert system_prompt("zh") == DEFAULT_SYSTEM_PROMPT
+    assert system_prompt("en") == DEFAULT_EN_SYSTEM_PROMPT
+
+    # 4. PipelineEngine.respond() passes cfg["scenario"] through to chat_once system message
+    monkeypatch.delenv("OVA_SCENARIO", raising=False)
+    seen_systems: list[str] = []
+    monkeypatch.setattr(pipe, "chat_once", lambda msgs, **kw: seen_systems.append(msgs[0]["content"]) or {"content": "你好"})
+    monkeypatch.setattr(pipe, "synthesize", lambda _txt: b"RIFFstub")
+    engine = pipe.PipelineEngine()
+    engine.respond(np.zeros(1600, dtype=np.int16), "介绍基地车", {"scenario": "makerfaire-mcv0", "reply_lang": "zh"})
+    engine.respond(np.zeros(1600, dtype=np.int16), "hello", {"scenario": "generic", "reply_lang": "en"})
+    assert "基地车0号" in seen_systems[0]
+    assert "10th floor" not in seen_systems[1] and "desktop voice assistant" in seen_systems[1]
+
+
 def test_makerfaire_env_examples_enforce_scenario_and_music_defaults():
     dlg = _parse_env(ROOT / "config/makerfaire-dialogue.env.example")
     assert (dlg["OVA_ROLE"], dlg["OVA_SCENARIO"], dlg["WAKE_ENGINE"]) == ("dialogue", "makerfaire-mcv0", "pipeline")

@@ -47,8 +47,7 @@
 1. **唤醒词必须本地离线**（延迟与可用性）；识别用本地 sherpa-onnx 模型（在线
    qwen3-asr-flash 需网关支持，当前账户不可用，故做 `local|remote` 预留位）。
    现在默认 **SenseVoice 中英双语**，中文 Paraformer 保留为回退（换 `asr_model_dir` 即可，
-   `asr.py` 按目录内容自动判别 `sense_voice|paraformer|transducer`）；选型与实测见
-   `docs/asr-bilingual-models-2026-09-10.md`。
+   `asr.py` 按目录内容自动判别 `sense_voice|paraformer|transducer`）。
 2. **麦克风共享入口**（ALSA dsnoop）：唤醒服务、调试台、daemon 可并存；
    独占 hw 设备会导致其它进程无法采集。多读方有 CPU 开销，正式运行只留一个常驻读方。
 3. **回声是最大敌人**：自己播完应答立刻听，余响会干扰 VAD 与 ASR。
@@ -78,7 +77,7 @@
 展厅模式默认关闭正式回答前的缓冲应答（`ack_before_reply=false`），避免唤醒提示音和正式回答之间插入
 "嗯，好的"或等待提示音；如果更看重感知等待时间，可临时重新打开。
 端到端细节（采样率 24kHz、音频规整链、人设长度、成本）见
-[dual-engine-architecture.md](dual-engine-architecture.md) 与 [glm-voice-poc-2026-09-10.md](glm-voice-poc-2026-09-10.md)。
+[dual-engine-architecture.md](dual-engine-architecture.md)。
 
 ## 事件流（调试台时间线）
 

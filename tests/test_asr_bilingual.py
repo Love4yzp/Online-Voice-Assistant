@@ -143,9 +143,12 @@ def test_transcribe_bilingual_and_route():
             assert asr.last_language == lang, (
                 f"{name}: detected language {asr.last_language!r} != {lang!r}")
 
-        # Every trigger — Chinese, English and mixed — must reach the pre-generated
-        # intro before today's Chinese-only model made the English path unreachable.
-        intro = match_solution_intro(text)
+        # Every trigger — Chinese, English and mixed — must reach the showroom intro
+        # config when showroom-10f solutions are enabled.
+        intro = match_solution_intro(
+            text,
+            config_path=ROOT / "config/scenarios/showroom-10f/solutions.json",
+        )
         assert intro is not None, f"{name}: command did not route: {text!r}"
         assert intro.id == "smart_retail", f"{name}: routed to {intro.id}"
         assert intro.language == intro_lang, (
