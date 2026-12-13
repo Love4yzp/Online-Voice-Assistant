@@ -10,5 +10,8 @@ build/
 dist/
 
 .DS_Store
-# 本地运维笔记（含凭据，绝不入库）
+# 本地凭据与运维笔记（绝不入库）
+.env
+*.env
+!*.env.example
 docs/local-*.md

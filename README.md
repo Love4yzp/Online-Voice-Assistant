@@ -19,6 +19,9 @@
 # 1. 创建虚拟环境并安装依赖（Python 3.10+，需 arecord/aplay）
 python3 -m venv .venv
 .venv/bin/pip install -e .
+# 注：Linux aarch64 + Python 3.12 上 openwakeword==0.6.0 会声明无轮子的 tflite-runtime，
+# 本项目使用 onnxruntime，可先装 onnxruntime/numpy/scipy/sherpa-onnx/tqdm/scikit-learn/requests，
+# 再执行 `.venv/bin/pip install --no-deps openwakeword==0.6.0 && .venv/bin/pip install --no-deps -e .`。
 
 # 2. 下载本地模型（openWakeWord + Silero VAD + SenseVoice int8）
 ./scripts/download_models.sh

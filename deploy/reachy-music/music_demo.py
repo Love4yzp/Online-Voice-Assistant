@@ -522,7 +522,10 @@ class MusicController:
                             self.client.set_pose(pose, duration=dt)
                 else:
                     self._silent_since = now if self._silent_since is None else self._silent_since
-                    if self.mode_override == "idle" or (now - self._silent_since) >= self.cfg.idle_timeout_s:
+                    move_busy = now < self._move_hold_until or self.client.move_running()
+                    if move_busy:
+                        pose = self.mapper.current_pose
+                    elif self.mode_override == "idle" or (now - self._silent_since) >= self.cfg.idle_timeout_s:
                         self._enter_idle(now)
                         self._step_idle_perception(now)
                         pose = self.mapper.current_pose
@@ -545,10 +548,12 @@ class AlsaMusicCapture:
 
     def __init__(self, cfg: MusicConfig) -> None:
         self.cfg, self.device = cfg, self._pick_device(cfg.input_device)
-        self.hop_bytes = max(128, int(round(cfg.sample_rate / cfg.fps))) * cfg.channels * 2
+        # Reachy Mini Wireless dsnoop (reachymini_audio_src) requires stereo capture (-c 2).
+        self.channels = 2 if (self.device == "reachymini_audio_src" and cfg.channels == 1) else cfg.channels
+        self.hop_bytes = max(128, int(round(cfg.sample_rate / cfg.fps))) * self.channels * 2
         self._ring = np.zeros(cfg.fft_size, dtype=np.float32)
         self.proc = subprocess.Popen(
-            ["arecord", "-q", "-D", self.device, "-t", "raw", "-f", "S16_LE", "-r", str(cfg.sample_rate), "-c", str(cfg.channels)],
+            ["arecord", "-q", "-D", self.device, "-t", "raw", "-f", "S16_LE", "-r", str(cfg.sample_rate), "-c", str(self.channels)],
             stdout=subprocess.PIPE,
         )
         assert self.proc.stdout is not None
@@ -578,8 +583,8 @@ class AlsaMusicCapture:
                 raise RuntimeError(f"arecord closed (exit={self.proc.poll()})")
             buf.extend(chunk)
         pcm = np.frombuffer(buf, dtype="<i2").astype(np.float32) / 32768.0
-        if self.cfg.channels > 1:
-            pcm = pcm.reshape(-1, self.cfg.channels).mean(axis=1)
+        if self.channels > 1:
+            pcm = pcm.reshape(-1, self.channels).mean(axis=1)
         self._ring = pcm[-self._ring.size :].copy() if pcm.size >= self._ring.size else np.concatenate([self._ring[pcm.size :], pcm])
         return self._ring.copy()
 
