@@ -29,6 +29,7 @@ class FakeClient(music.DryRunClient):
     def __init__(self, disable_ok: bool = True, fail_poses: int = 0) -> None:
         super().__init__(tracking_enabled=True)
         self.disable_ok, self.fail_poses, self.raised, self.face_present = disable_ok, fail_poses, 0, False
+        self.busy_move = False
 
     def disable_tracking(self) -> bool:
         self.events.append(("tracking", False))
@@ -39,6 +40,9 @@ class FakeClient(music.DryRunClient):
 
     def face_detected(self) -> bool:
         return self.face_present
+
+    def move_running(self) -> bool:
+        return self.busy_move
 
     def set_pose(self, pose: music.Pose, duration: float = 0.04) -> None:
         if self.raised < self.fail_poses:
@@ -241,3 +245,31 @@ def test_offline_wav_dry_run_speech_silence_and_cli_validation(tmp_path):
     assert silent["within_limits"] and silent["rhythm_frames"] == 0 and silent["beats"] == 0 and silent["moves_triggered"] == []
     with pytest.raises(SystemExit):
         music.main(["--dry-run"])
+
+
+def test_active_recorded_move_is_never_interrupted_by_silence_or_idle():
+    cfg = music.MusicConfig(idle_timeout_s=1.0, enable_moves=False, tracking_enabled=True)
+    client = FakeClient()
+    ctrl = music.MusicController(cfg, client)
+    tone, silence = _tone(150.0, amp=0.45), np.zeros(cfg.fft_size, dtype=np.float32)
+
+    ctrl.step(tone, 0.04, 0.0)
+    assert ctrl.mode == "rhythm"
+
+    # Simulate an official recorded move currently playing on daemon.
+    client.busy_move = True
+    n = len(client.events)
+    ctrl.step(silence, 0.04, 0.5)
+    ctrl.step(silence, 0.04, 2.5)  # past idle_timeout_s
+    ctrl.update_runtime_config({"mode_override": "idle"})
+    ctrl.step(silence, 0.04, 3.0)
+    # Neither set_pose nor neutral/tracking may interrupt the active move.
+    assert client.events[n:] == []
+    assert ctrl.mode == "rhythm" and not ctrl.tracking_on
+
+    # Once the move finishes naturally, idle transition proceeds cleanly.
+    client.busy_move = False
+    ctrl.step(silence, 0.04, 3.5)
+    assert ctrl.mode == "idle" and ctrl.tracking_on
+    assert ("neutral",) in client.events[n:]
+    assert ("tracking", True) in client.events[n:]
